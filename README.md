@@ -44,9 +44,10 @@ TELEGRAM_CHAT_ID=聊天室編號（不知道的話，先執行 python notify.py 
 | `python save_prices.py` | 抓價格並存進資料庫 |
 | `python fetch_fear_greed.py` | 只抓恐慌與貪婪指數，印在畫面上 |
 | `python fetch_stablecoins.py` | 只抓美元穩定幣總供給和增減，印在畫面上 |
+| `python fetch_derivatives.py` | 只抓 OKX 的資金費率和未平倉量，印在畫面上 |
 | `python summarize.py` | 讀資料庫最新一批，請 AI 寫摘要 |
 | `python notify.py` | 讀資料庫最新一批，寫摘要並推播 |
-| `python run_daily.py` | 一條龍：抓價格 → 存資料庫 → 抓恐慌指數和穩定幣 → AI 分析 → 推播 |
+| `python run_daily.py` | 一條龍：抓價格 → 存資料庫 → 抓恐慌指數、穩定幣、資金費率和未平倉量 → AI 分析 → 推播 |
 
 ### 在 GitHub 上手動執行
 到 repo 的 Actions → 每日幣價摘要推播 → Run workflow。
@@ -55,6 +56,7 @@ TELEGRAM_CHAT_ID=聊天室編號（不知道的話，先執行 python notify.py 
 - [x] 恐慌與貪婪指數（`fetch_fear_greed.py`，資料來源：alternative.me，含 7 天、30 天、半年比較）
 - [x] 價格延伸數據：7 天、30 天漲跌、離歷史高點、BTC 市佔率（CoinGecko，只給 AI 分析，不存資料庫）
 - [x] 穩定幣總供給（`fetch_stablecoins.py`，資料來源：DefiLlama，含 1、7、30、180 天比較，不存資料庫）
+- [x] 資金費率、未平倉量（`fetch_derivatives.py`，資料來源：OKX，只看 OKX 一家，不存資料庫）
 - [ ] 交易所資金流入流出
 - [ ] 鏈上資金流入流出
 - [ ] 總經訊號：美股、利率決策

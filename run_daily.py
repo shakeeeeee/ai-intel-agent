@@ -1,12 +1,12 @@
 """
-每天要跑的「一條龍」：抓價格 → 存資料庫 → 抓恐慌指數和穩定幣 → AI 寫摘要 → 推播到 Telegram
+每天要跑的「一條龍」：抓價格 → 存資料庫 → 抓恐慌指數、穩定幣、資金費率和未平倉量 → AI 寫摘要 → 推播到 Telegram
 
 執行方式：python run_daily.py
 GitHub Actions 每天早上 9 點（台灣時間）會自動執行這個檔案。
 
 價格、存檔、摘要、推播任何一步失敗就停下來、不推播，並回報「失敗」給 GitHub，
 GitHub 會在執行紀錄顯示紅色叉叉，並寄 email 通知你。
-只有 BTC 市佔率、恐慌指數、穩定幣例外：抓不到時照樣推播，摘要少寫那一部分。
+只有 BTC 市佔率、恐慌指數、穩定幣、資金費率和未平倉量例外：抓不到時照樣推播，摘要少寫那一部分。
 """
 
 import os
@@ -15,6 +15,7 @@ import sys
 from dotenv import load_dotenv
 
 # 沿用前面寫好的功能，不重寫一次
+from fetch_derivatives import DerivativesError, fetch_derivatives, format_derivatives
 from fetch_fear_greed import SOURCE_NOTE, FearGreedError, fetch_fear_greed, format_fear_greed
 from fetch_stablecoins import StablecoinError, fetch_stablecoins, format_stablecoins
 from fetch_prices import (
@@ -85,7 +86,7 @@ def main():
     print(f"已存入 {saved} 筆，資料庫目前共有 {total} 筆。")
 
     # 第 3 步：抓恐慌與貪婪指數和穩定幣總供給。抓不到不算失敗，摘要少寫那一段就好
-    print("【3/5】抓取恐慌與貪婪指數和穩定幣總供給…")
+    print("【3/5】抓取恐慌與貪婪指數、穩定幣總供給、資金費率和未平倉量…")
     fear_greed_text = None
     try:
         fear_greed_text = format_fear_greed(fetch_fear_greed())
@@ -98,14 +99,23 @@ def main():
         stablecoin_text = format_stablecoins(fetch_stablecoins())
         print(stablecoin_text)
     except StablecoinError as e:
-        print(f"【注意】穩定幣總供給暫時抓不到（{e}），這次摘要不寫資金。")
+        print(f"【注意】穩定幣總供給暫時抓不到（{e}），這次摘要不寫穩定幣。")
+
+    # 某個幣抓不到只會少那個幣；全部都抓不到才會跳到 except
+    derivatives_text = None
+    try:
+        derivatives_text = format_derivatives(fetch_derivatives())
+        print(derivatives_text)
+    except DerivativesError as e:
+        print(f"【注意】資金費率和未平倉量暫時抓不到（{e}），這次摘要不寫這兩項。")
 
     # 第 4 步：AI 寫摘要（讀的就是剛剛存進去的這一批）
     print("【4/5】請 AI 寫摘要…")
     try:
         fetched_at, latest = load_latest_prices()
         summary = summarize(
-            fetched_at, latest, fear_greed_text, market_extras_text, stablecoin_text
+            fetched_at, latest, fear_greed_text, market_extras_text, stablecoin_text,
+            derivatives_text,
         )
     except SummaryError as e:
         fail("產生摘要", e)
