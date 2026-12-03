@@ -116,7 +116,7 @@ def build_message(fetched_at, summary):
         f"\n"
         f"{summary}\n"
         f"\n"
-        f"由 AI 整理，僅描述數字，不構成投資建議。"
+        f"由 AI 整理，僅為數據分析，不構成投資建議。"
     )
 
 

@@ -1,11 +1,12 @@
 """
-每天要跑的「一條龍」：抓價格 → 存資料庫 → AI 寫摘要 → 推播到 Telegram
+每天要跑的「一條龍」：抓價格 → 存資料庫 → 抓恐慌指數 → AI 寫摘要 → 推播到 Telegram
 
 執行方式：python run_daily.py
 GitHub Actions 每天早上 9 點（台灣時間）會自動執行這個檔案。
 
-任何一步失敗就停下來、不推播，並回報「失敗」給 GitHub，
+價格、存檔、摘要、推播任何一步失敗就停下來、不推播，並回報「失敗」給 GitHub，
 GitHub 會在執行紀錄顯示紅色叉叉，並寄 email 通知你。
+只有恐慌指數例外：抓不到時照樣推播，摘要只用價格寫。
 """
 
 import os
@@ -13,7 +14,8 @@ import sys
 
 from dotenv import load_dotenv
 
-# 沿用前面 4 個功能寫好的東西，不重寫一次
+# 沿用前面寫好的功能，不重寫一次
+from fetch_fear_greed import SOURCE_NOTE, FearGreedError, fetch_fear_greed, format_fear_greed
 from fetch_prices import PriceFetchError, fetch_prices, print_prices
 from notify import NotifyError, build_message, send_message
 from save_prices import PriceSaveError, save_prices
@@ -46,7 +48,7 @@ def main():
         fail("檢查設定", "缺少 TELEGRAM_BOT_TOKEN 或 TELEGRAM_CHAT_ID，請檢查 .env 或 GitHub 的 Secrets。")
 
     # 第 1 步：抓價格
-    print("【1/4】抓取幣價…")
+    print("【1/5】抓取幣價…")
     try:
         prices = fetch_prices()
     except PriceFetchError as e:
@@ -54,7 +56,7 @@ def main():
     print_prices(prices)
 
     # 第 2 步：存進資料庫
-    print("【2/4】存進資料庫…")
+    print("【2/5】存進資料庫…")
     try:
         saved, total = save_prices(prices)
     except PriceSaveError as e:
@@ -63,17 +65,29 @@ def main():
         fail("儲存", "這次每個幣都沒有價格資料，沒有東西可以存。")
     print(f"已存入 {saved} 筆，資料庫目前共有 {total} 筆。")
 
-    # 第 3 步：AI 寫摘要（讀的就是剛剛存進去的這一批）
-    print("【3/4】請 AI 寫摘要…")
+    # 第 3 步：抓恐慌與貪婪指數。抓不到不算失敗，摘要改成只用價格寫
+    print("【3/5】抓取恐慌與貪婪指數…")
+    fear_greed_text = None
+    try:
+        fear_greed_text = format_fear_greed(fetch_fear_greed())
+        print(fear_greed_text)
+    except FearGreedError as e:
+        print(f"【注意】恐慌指數暫時抓不到（{e}），這次摘要只用價格寫。")
+
+    # 第 4 步：AI 寫摘要（讀的就是剛剛存進去的這一批）
+    print("【4/5】請 AI 寫摘要…")
     try:
         fetched_at, latest = load_latest_prices()
-        summary = summarize(fetched_at, latest)
+        summary = summarize(fetched_at, latest, fear_greed_text)
     except SummaryError as e:
         fail("產生摘要", e)
 
-    # 第 4 步：推播到 Telegram
-    print("【4/4】推播到 Telegram…")
+    # 第 5 步：推播到 Telegram
+    print("【5/5】推播到 Telegram…")
     message = build_message(fetched_at, summary)
+    if fear_greed_text:
+        # alternative.me 規定顯示指數時要標註來源
+        message += f"\n{SOURCE_NOTE}"
     try:
         send_message(token, chat_id, message)
     except NotifyError as e:

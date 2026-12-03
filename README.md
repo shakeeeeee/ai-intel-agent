@@ -6,7 +6,7 @@
 ## 功能
 - [x] 1. 抓取幣價（`fetch_prices.py`，資料來源：CoinGecko）
 - [x] 2. 存進資料庫（`save_prices.py`，SQLite 檔案 `prices.db`）
-- [x] 3. AI 寫重點摘要（`summarize.py`，模型：OpenAI `gpt-6.2-sol`）
+- [x] 3. AI 分析趨勢（`summarize.py`，模型：OpenAI `gpt-6.2-sol`；只做數據分析，不給投資建議）
 - [x] 4. 推播到 Telegram（`notify.py`）
 - [x] 每天自動執行（`run_daily.py` + GitHub Actions）
 
@@ -42,15 +42,16 @@ TELEGRAM_CHAT_ID=聊天室編號（不知道的話，先執行 python notify.py 
 |---|---|
 | `python fetch_prices.py` | 只抓價格，印在畫面上 |
 | `python save_prices.py` | 抓價格並存進資料庫 |
+| `python fetch_fear_greed.py` | 只抓恐慌與貪婪指數，印在畫面上 |
 | `python summarize.py` | 讀資料庫最新一批，請 AI 寫摘要 |
 | `python notify.py` | 讀資料庫最新一批，寫摘要並推播 |
-| `python run_daily.py` | 一條龍：抓價格 → 存資料庫 → 寫摘要 → 推播 |
+| `python run_daily.py` | 一條龍：抓價格 → 存資料庫 → 抓恐慌指數 → AI 分析 → 推播 |
 
 ### 在 GitHub 上手動執行
 到 repo 的 Actions → 每日幣價摘要推播 → Run workflow。
 
 ## 未來功能
-- [ ] 恐慌與貪婪指數
+- [x] 恐慌與貪婪指數（`fetch_fear_greed.py`，資料來源：alternative.me，含 7 天、30 天、半年比較）
 - [ ] 交易所資金流入流出
 - [ ] 鏈上資金流入流出
 - [ ] 總經訊號：美股、利率決策
