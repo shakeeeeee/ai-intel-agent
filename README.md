@@ -7,4 +7,8 @@
 1. 抓取幣價
 2. 存進資料庫
 3. AI 寫重點摘要
-4. 推播到 Telegram
+4. 推播到 Telegramgit 
+
+## 追蹤幣種
+- BTC
+- ETH
