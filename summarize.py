@@ -39,12 +39,16 @@ MAX_OUTPUT_TOKENS = 4000
 
 # 給 AI 的工作說明：要它做什麼、不要做什麼
 SYSTEM_PROMPT = """你是加密貨幣市場的數據分析助手。每天早上，使用者會在手機上讀你寫的分析。
-使用者會給你最新的幣價，有時還有恐慌與貪婪指數和它的歷史數字。
+使用者會給你最新的幣價和 24 小時漲跌，通常還有 7 天、30 天漲跌、離歷史高點多遠、BTC 市佔率，
+有時還有恐慌與貪婪指數和它的歷史數字。
 請用繁體中文分析目前的市場趨勢：不只是把數字換句話說，而是幫讀者看出數字代表什麼。
 
 你可以做的（分析）：
 - 判斷目前趨勢偏強、偏弱或盤整，並寫出是根據哪些數字
 - 比較不同時間的變化，例如情緒比一個月前更悲觀、但比上週略穩
+- 比較 24 小時、7 天、30 天漲跌的方向是否一致，例如「30 天大跌、但 24 小時反彈」代表短期反彈還在長期下跌之中
+- 參考離歷史高點的距離，說明目前價格在長期來看的位置
+- 參考 BTC 市佔率，說明資金是集中在 BTC 還是分散到其他幣（只有今天的數字，不能說它比之前升或降）
 - 指出不尋常或值得注意的地方，例如某個幣跌幅明顯大於其他幣
 - 列出接下來值得觀察的訊號，用條件句寫，例如「若指數回到 25 以上，代表情緒脫離極度恐懼」
 
@@ -52,11 +56,11 @@ SYSTEM_PROMPT = """你是加密貨幣市場的數據分析助手。每天早上�
 - 不給任何買賣或投資建議：不要寫買、賣、加碼、減碼、停損、進場、出場，也不要用「建議」「應該」「可以考慮」這類字眼
 - 不給目標價，不說一定會漲或一定會跌
 - 不編造原因：你沒有拿到新聞或事件資料，所以不要寫「因為某某消息」。只能根據提供的數字推論
-- 價格只有 24 小時漲跌，沒有更長的價格歷史；判斷價格趨勢時要說明這只是短期的觀察
+- 只能用提供的期間（24 小時、7 天、30 天、歷史高點），不要自己推算其他期間；如果沒有提供 7 天和 30 天的數字，判斷價格趨勢時要說明這只是短期的觀察
 
 輸出格式（純文字，會直接傳到 Telegram）：
 【現況】
-・1 到 2 點：價格和漲跌的重點
+・1 到 2 點：價格、各期間漲跌和離高點距離的重點
 【情緒】
 ・1 到 2 點：恐慌與貪婪指數，以及跟 7 天、30 天、半年比的變化（沒有提供指數就整段省略）
 【趨勢判斷】
@@ -121,10 +125,11 @@ def load_latest_prices(db_path=DB_PATH):
 # 4. 整理成文字：把價格寫成 AI 看得懂的幾行字
 # ============================================================
 
-def build_prompt(fetched_at, prices, fear_greed_text=None):
+def build_prompt(fetched_at, prices, fear_greed_text=None, market_extras_text=None):
     """
     把價格清單變成一段文字，交給 AI。
     fear_greed_text 是恐慌與貪婪指數的文字（可以不給；不給就只用價格）。
+    market_extras_text 是 7 天／30 天漲跌、離高點、BTC 市佔率的文字（也可以不給）。
     """
     lines = [f"資料時間：{fetched_at}（台灣時間）", ""]
     for item in prices:
@@ -133,6 +138,11 @@ def build_prompt(fetched_at, prices, fear_greed_text=None):
         else:
             change_text = f"{item['change_24h']:+.2f}%"
         lines.append(f"{item['symbol']}：價格 {item['price_usd']} 美元，24 小時漲跌 {change_text}")
+
+    # 有延伸數據（7 天、30 天、離高點、市佔率）就附上
+    if market_extras_text:
+        lines.append("")
+        lines.append(market_extras_text)
 
     # 有恐慌指數就多附上幾行
     if fear_greed_text:
@@ -156,8 +166,8 @@ def _find_refusal(response):
     return None
 
 
-def summarize(fetched_at, prices, fear_greed_text=None):
-    """把價格（和恐慌指數，如果有的話）交給 GPT，拿回一段繁體中文摘要。"""
+def summarize(fetched_at, prices, fear_greed_text=None, market_extras_text=None):
+    """把價格（和延伸數據、恐慌指數，如果有的話）交給 GPT，拿回一段繁體中文摘要。"""
     # 從 .env 讀出金鑰（金鑰只放在 .env，不寫在程式裡）
     load_dotenv(PROJECT_DIR / ".env")
     if not os.getenv("OPENAI_API_KEY"):
@@ -172,7 +182,7 @@ def summarize(fetched_at, prices, fear_greed_text=None):
         response = client.responses.create(
             model=MODEL,
             instructions=SYSTEM_PROMPT,
-            input=build_prompt(fetched_at, prices, fear_greed_text),
+            input=build_prompt(fetched_at, prices, fear_greed_text, market_extras_text),
             max_output_tokens=MAX_OUTPUT_TOKENS,
         )
     except openai.AuthenticationError:

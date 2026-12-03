@@ -4,7 +4,7 @@
 每天早上自動整理加密貨幣情報，用 AI 摘要後推播到我的手機。
 
 ## 功能
-- [x] 1. 抓取幣價（`fetch_prices.py`，資料來源：CoinGecko）
+- [x] 1. 抓取幣價（`fetch_prices.py`，資料來源：CoinGecko；含 24 小時、7 天、30 天漲跌、離歷史高點多遠、BTC 市佔率）
 - [x] 2. 存進資料庫（`save_prices.py`，SQLite 檔案 `prices.db`）
 - [x] 3. AI 分析趨勢（`summarize.py`，模型：OpenAI `gpt-6.2-sol`；只做數據分析，不給投資建議）
 - [x] 4. 推播到 Telegram（`notify.py`）
@@ -40,7 +40,7 @@ TELEGRAM_CHAT_ID=聊天室編號（不知道的話，先執行 python notify.py 
 ### 在自己電腦上執行
 | 指令 | 做什麼 |
 |---|---|
-| `python fetch_prices.py` | 只抓價格，印在畫面上 |
+| `python fetch_prices.py` | 只抓價格、各期間漲跌、離高點和 BTC 市佔率，印在畫面上 |
 | `python save_prices.py` | 抓價格並存進資料庫 |
 | `python fetch_fear_greed.py` | 只抓恐慌與貪婪指數，印在畫面上 |
 | `python summarize.py` | 讀資料庫最新一批，請 AI 寫摘要 |
@@ -52,6 +52,7 @@ TELEGRAM_CHAT_ID=聊天室編號（不知道的話，先執行 python notify.py 
 
 ## 未來功能
 - [x] 恐慌與貪婪指數（`fetch_fear_greed.py`，資料來源：alternative.me，含 7 天、30 天、半年比較）
+- [x] 價格延伸數據：7 天、30 天漲跌、離歷史高點、BTC 市佔率（CoinGecko，只給 AI 分析，不存資料庫）
 - [ ] 交易所資金流入流出
 - [ ] 鏈上資金流入流出
 - [ ] 總經訊號：美股、利率決策

@@ -6,7 +6,7 @@ GitHub Actions 每天早上 9 點（台灣時間）會自動執行這個檔案�
 
 價格、存檔、摘要、推播任何一步失敗就停下來、不推播，並回報「失敗」給 GitHub，
 GitHub 會在執行紀錄顯示紅色叉叉，並寄 email 通知你。
-只有恐慌指數例外：抓不到時照樣推播，摘要只用價格寫。
+只有 BTC 市佔率和恐慌指數例外：抓不到時照樣推播，摘要少寫那一部分。
 """
 
 import os
@@ -16,7 +16,14 @@ from dotenv import load_dotenv
 
 # 沿用前面寫好的功能，不重寫一次
 from fetch_fear_greed import SOURCE_NOTE, FearGreedError, fetch_fear_greed, format_fear_greed
-from fetch_prices import PriceFetchError, fetch_prices, print_prices
+from fetch_prices import (
+    DominanceFetchError,
+    PriceFetchError,
+    fetch_btc_dominance,
+    fetch_prices,
+    format_market_extras,
+    print_prices,
+)
 from notify import NotifyError, build_message, send_message
 from save_prices import PriceSaveError, save_prices
 from summarize import PROJECT_DIR, SummaryError, load_latest_prices, summarize
@@ -48,12 +55,23 @@ def main():
         fail("檢查設定", "缺少 TELEGRAM_BOT_TOKEN 或 TELEGRAM_CHAT_ID，請檢查 .env 或 GitHub 的 Secrets。")
 
     # 第 1 步：抓價格
-    print("【1/5】抓取幣價…")
+    print("【1/5】抓取幣價和 BTC 市佔率…")
     try:
         prices = fetch_prices()
     except PriceFetchError as e:
         fail("抓取幣價", e)
     print_prices(prices)
+
+    # 同一步順便抓 BTC 市佔率。抓不到不算失敗，摘要少寫市佔率就好
+    btc_dominance = None
+    try:
+        btc_dominance = fetch_btc_dominance()
+    except DominanceFetchError as e:
+        print(f"【注意】BTC 市佔率暫時抓不到（{e}），這次摘要不寫市佔率。")
+
+    # 把 7 天／30 天漲跌、離高點、市佔率整理成文字，等一下交給 AI
+    market_extras_text = format_market_extras(prices, btc_dominance)
+    print(market_extras_text)
 
     # 第 2 步：存進資料庫
     print("【2/5】存進資料庫…")
@@ -78,7 +96,7 @@ def main():
     print("【4/5】請 AI 寫摘要…")
     try:
         fetched_at, latest = load_latest_prices()
-        summary = summarize(fetched_at, latest, fear_greed_text)
+        summary = summarize(fetched_at, latest, fear_greed_text, market_extras_text)
     except SummaryError as e:
         fail("產生摘要", e)
 
