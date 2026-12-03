@@ -40,7 +40,7 @@ MAX_OUTPUT_TOKENS = 4000
 # 給 AI 的工作說明：要它做什麼、不要做什麼
 SYSTEM_PROMPT = """你是加密貨幣市場的數據分析助手。每天早上，使用者會在手機上讀你寫的分析。
 使用者會給你最新的幣價和 24 小時漲跌，通常還有 7 天、30 天漲跌、離歷史高點多遠、BTC 市佔率，
-有時還有恐慌與貪婪指數和它的歷史數字，以及美元穩定幣總供給和它跟過去比的變化、OKX 的永續合約資金費率和合約未平倉量，以及美國政策利率和美債殖利率。
+有時還有恐慌與貪婪指數和它的歷史數字，以及美元穩定幣總供給和它跟過去比的變化、OKX 的永續合約資金費率和合約未平倉量、美國 BTC 和 ETH 現貨 ETF 的資金流，以及美國政策利率和美債殖利率。
 請用繁體中文分析目前的市場趨勢：不只是把數字換句話說，而是幫讀者看出數字代表什麼。
 
 你可以做的（分析）：
@@ -53,6 +53,7 @@ SYSTEM_PROMPT = """你是加密貨幣市場的數據分析助手。每天早上�
 - 參考資金費率：正數代表做多的人付錢給做空的人，押漲的人比較多；負數代表押跌的人比較多；接近 0 代表多空大致平衡。可以比較最近一次和 7 天、30 天平均的差別，但不要自己訂「多少算過熱」的門檻
 - 參考未平倉量：增加代表更多人開槓桿合約，減少代表合約在結束。它是用美元算的，幣價下跌時也會跟著變少，所以要跟同期間的價格漲跌一起看：如果兩者跌幅差不多，可能只是價格造成的，不能直接說成有人退場
 - 資金費率和未平倉量只來自 OKX 一家交易所，提到時要說是 OKX 的數據，不能說成全市場
+- 參考美國現貨 ETF 資金流：淨流入代表美國傳統市場的投資人透過 ETF 買進較多，淨流出則相反。它只代表美國的現貨 ETF，而且是前一個美國交易日的數字，不能說成今天價格漲跌的原因；SUI 和 BNB 沒有 ETF 資料，不要提
 - 參考美國政策利率和美債殖利率：殖利率上升，通常代表把錢放在美債這類安全資產更划算，對加密貨幣這類高風險資產通常較不利；10 年減 2 年利差是負數（倒掛）常被當成景氣轉弱的警訊。只能說「通常」，不能說成今天幣價漲跌的原因
 - 指出不尋常或值得注意的地方，例如某個幣跌幅明顯大於其他幣
 - 列出接下來值得觀察的訊號，用條件句寫，例如「若指數回到 25 以上，代表情緒脫離極度恐懼」
@@ -62,7 +63,7 @@ SYSTEM_PROMPT = """你是加密貨幣市場的數據分析助手。每天早上�
 - 不給目標價，不說一定會漲或一定會跌
 - 不預測聯準會下次會不會升息或降息
 - 不編造原因：你沒有拿到新聞或事件資料，所以不要寫「因為某某消息」。只能根據提供的數字推論
-- 只能用提供的期間（價格：24 小時、7 天、30 天、歷史高點；穩定幣：1、7、30、180 天；資金費率：最近一次、7 天和 30 天平均；未平倉量：1、7、30 天；殖利率：1 週、1 個月），不要自己推算其他期間；如果沒有提供 7 天和 30 天的數字，判斷價格趨勢時要說明這只是短期的觀察
+- 只能用提供的期間（價格：24 小時、7 天、30 天、歷史高點；穩定幣：1、7、30、180 天；資金費率：最近一次、7 天和 30 天平均；未平倉量：1、7、30 天；ETF：最近一個交易日、近 5 個交易日、近 1 個月；殖利率：1 週、1 個月），不要自己推算其他期間；如果沒有提供 7 天和 30 天的數字，判斷價格趨勢時要說明這只是短期的觀察
 
 輸出格式（純文字，會直接傳到 Telegram）：
 【現況】
@@ -70,7 +71,7 @@ SYSTEM_PROMPT = """你是加密貨幣市場的數據分析助手。每天早上�
 【情緒】
 ・1 到 2 點：恐慌與貪婪指數，以及跟 7 天、30 天、半年比的變化（沒有提供指數就整段省略）
 【資金】
-・1 到 2 點：穩定幣總供給、資金費率、未平倉量代表什麼（沒提供的就不寫；三樣都沒有就整段省略）
+・1 到 3 點：穩定幣總供給、ETF 資金流、資金費率、未平倉量代表什麼，挑最重要的寫（沒提供的就不寫；全部都沒有就整段省略）
 【總經】
 ・1 點：政策利率、美債殖利率和利差代表什麼（沒有提供總經資料就整段省略）
 【趨勢判斷】
@@ -136,7 +137,8 @@ def load_latest_prices(db_path=DB_PATH):
 # ============================================================
 
 def build_prompt(fetched_at, prices, fear_greed_text=None, market_extras_text=None,
-                 stablecoin_text=None, derivatives_text=None, macro_text=None):
+                 stablecoin_text=None, derivatives_text=None, macro_text=None,
+                 etf_text=None):
     """
     把價格清單變成一段文字，交給 AI。
     fear_greed_text 是恐慌與貪婪指數的文字（可以不給；不給就只用價格）。
@@ -144,6 +146,7 @@ def build_prompt(fetched_at, prices, fear_greed_text=None, market_extras_text=No
     stablecoin_text 是穩定幣總供給的文字（也可以不給）。
     derivatives_text 是資金費率和未平倉量的文字（也可以不給）。
     macro_text 是政策利率和美債殖利率的文字（也可以不給）。
+    etf_text 是美國現貨 ETF 資金流的文字（也可以不給）。
     """
     lines = [f"資料時間：{fetched_at}（台灣時間）", ""]
     for item in prices:
@@ -177,6 +180,11 @@ def build_prompt(fetched_at, prices, fear_greed_text=None, market_extras_text=No
     if macro_text:
         lines.append("")
         lines.append(macro_text)
+
+    # 有 ETF 資金流就附上
+    if etf_text:
+        lines.append("")
+        lines.append(etf_text)
     return "\n".join(lines)
 
 
@@ -196,8 +204,9 @@ def _find_refusal(response):
 
 
 def summarize(fetched_at, prices, fear_greed_text=None, market_extras_text=None,
-              stablecoin_text=None, derivatives_text=None, macro_text=None):
-    """把價格（和延伸數據、恐慌指數、穩定幣、資金費率和未平倉量、總經，如果有的話）交給 GPT，拿回一段繁體中文摘要。"""
+              stablecoin_text=None, derivatives_text=None, macro_text=None,
+              etf_text=None):
+    """把價格（和延伸數據、恐慌指數、穩定幣、資金費率和未平倉量、總經、ETF，如果有的話）交給 GPT，拿回一段繁體中文摘要。"""
     # 從 .env 讀出金鑰（金鑰只放在 .env，不寫在程式裡）
     load_dotenv(PROJECT_DIR / ".env")
     if not os.getenv("OPENAI_API_KEY"):
@@ -213,7 +222,7 @@ def summarize(fetched_at, prices, fear_greed_text=None, market_extras_text=None,
             model=MODEL,
             instructions=SYSTEM_PROMPT,
             input=build_prompt(fetched_at, prices, fear_greed_text, market_extras_text,
-                               stablecoin_text, derivatives_text, macro_text),
+                               stablecoin_text, derivatives_text, macro_text, etf_text),
             max_output_tokens=MAX_OUTPUT_TOKENS,
         )
     except openai.AuthenticationError:

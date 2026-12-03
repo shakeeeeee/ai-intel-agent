@@ -35,8 +35,9 @@ OPENAI_API_KEY=OpenAI 的金鑰
 TELEGRAM_BOT_TOKEN=Telegram 機器人金鑰（向 @BotFather 申請）
 TELEGRAM_CHAT_ID=聊天室編號（不知道的話，先執行 python notify.py 會幫你查）
 FRED_API_KEY=FRED 的免費金鑰（到 fredaccount.stlouisfed.org 註冊後，在 My Account → API Keys 申請；沒有的話只是少【總經】段）
+SOSO_API_KEY=SoSoValue 的免費金鑰（到 sosovalue.com/developer/dashboard 開通後建立；沒有的話只是少 ETF 資金流）
 ```
-在 GitHub 上執行時，這 4 個要設定在 repo 的 Settings → Secrets and variables → Actions。
+在 GitHub 上執行時，這 5 個要設定在 repo 的 Settings → Secrets and variables → Actions。
 
 ### 在自己電腦上執行
 | 指令 | 做什麼 |
@@ -47,9 +48,10 @@ FRED_API_KEY=FRED 的免費金鑰（到 fredaccount.stlouisfed.org 註冊後，�
 | `python fetch_stablecoins.py` | 只抓美元穩定幣總供給和增減，印在畫面上 |
 | `python fetch_derivatives.py` | 只抓 OKX 的資金費率和未平倉量，印在畫面上 |
 | `python fetch_macro.py` | 只抓聯準會政策利率和美債殖利率，印在畫面上 |
+| `python fetch_etf_flows.py` | 只抓美國 BTC、ETH 現貨 ETF 的資金流入流出，印在畫面上 |
 | `python summarize.py` | 讀資料庫最新一批，請 AI 寫摘要 |
 | `python notify.py` | 讀資料庫最新一批，寫摘要並推播 |
-| `python run_daily.py` | 一條龍：抓價格 → 存資料庫 → 抓恐慌指數、穩定幣、資金費率和未平倉量、總經 → AI 分析 → 推播 |
+| `python run_daily.py` | 一條龍：抓價格 → 存資料庫 → 抓恐慌指數、穩定幣、資金費率和未平倉量、總經、ETF 資金流 → AI 分析 → 推播 |
 
 ### 在 GitHub 上手動執行
 到 repo 的 Actions → 每日幣價摘要推播 → Run workflow。
@@ -62,6 +64,7 @@ FRED_API_KEY=FRED 的免費金鑰（到 fredaccount.stlouisfed.org 註冊後，�
 - [ ] 交易所資金流入流出
 - [ ] 鏈上資金流入流出
 - [x] 總經：聯準會政策利率、2 年和 10 年期美債殖利率、利差（`fetch_macro.py`，資料來源：FRED，需要免費金鑰）
+- [x] 美國現貨 ETF 資金流：BTC、ETH（`fetch_etf_flows.py`，資料來源：SoSoValue，需要免費金鑰；SUI、BNB 沒有收錄）
 - [ ] 總經訊號：美股
 - [ ] 新聞情緒分析
 - [ ] 綜合指數：整合以上訊號
