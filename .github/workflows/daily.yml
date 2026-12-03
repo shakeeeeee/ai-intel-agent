@@ -1,0 +1,40 @@
+# 每天早上 9 點（台灣時間）自動執行 run_daily.py：抓價格 → 存資料庫 → AI 寫摘要 → 推播到 Telegram
+name: 每日幣價摘要推播
+
+on:
+  # 定時執行。GitHub 用國際標準時間（UTC），台灣時間 = UTC + 8 小時
+  # 所以台灣早上 9:00 = UTC 01:00。格式是「分 時 日 月 星期」，* 代表「每一個」
+  schedule:
+    - cron: "0 1 * * *"
+  # 在 GitHub 網頁上多一顆「Run workflow」按鈕，可以手動馬上跑一次（測試用）
+  workflow_dispatch:
+
+jobs:
+  daily:
+    # 借一台 GitHub 的臨時電腦（Linux）
+    runs-on: ubuntu-latest
+    # 最多跑 10 分鐘，超過就強制停止，避免卡住耗掉免費額度
+    timeout-minutes: 10
+
+    steps:
+      # 1. 把 repo 裡的程式抓到臨時電腦上
+      - name: 下載程式
+        uses: actions/checkout@v7
+
+      # 2. 安裝 Python（跟你電腦上同一個版本）
+      - name: 安裝 Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # 3. 安裝需要的套件（版本跟你電腦上測試過的一樣，避免套件改版造成問題）
+      - name: 安裝套件
+        run: pip install requests==2.34.2 openai==2.54.0 python-dotenv==1.2.4
+
+      # 4. 執行一條龍。金鑰從 GitHub 的 Secrets 讀進來，不會出現在程式碼裡
+      - name: 抓價格、寫摘要、推播
+        run: python run_daily.py
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

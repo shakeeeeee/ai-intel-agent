@@ -4,17 +4,50 @@
 每天早上自動整理加密貨幣情報，用 AI 摘要後推播到我的手機。
 
 ## 功能
-1. 抓取幣價
-2. 存進資料庫
-3. AI 寫重點摘要
-4. 推播到 Telegram
+- [x] 1. 抓取幣價（`fetch_prices.py`，資料來源：CoinGecko）
+- [x] 2. 存進資料庫（`save_prices.py`，SQLite 檔案 `prices.db`）
+- [x] 3. AI 寫重點摘要（`summarize.py`，模型：OpenAI `gpt-6.2-sol`）
+- [x] 4. 推播到 Telegram（`notify.py`）
+- [x] 每天自動執行（`run_daily.py` + GitHub Actions）
 
 ## 追蹤幣種
 - BTC
 - ETH
+- BNB
+- SUI
 
 ## 推播時間
-每天早上 9 點
+每天早上 9 點（台灣時間），由 GitHub Actions 自動執行。
+- 設定檔：`.github/workflows/daily.yml`
+- GitHub 的排程可能延遲幾分鐘
+- 雲端每次都是全新的電腦，所以雲端上不會保留每天的價格紀錄
+
+## 怎麼執行
+
+### 需要的套件
+```
+pip install requests openai python-dotenv
+```
+
+### 需要的金鑰（放在 `.env`，不會被 git 記錄）
+```
+OPENAI_API_KEY=OpenAI 的金鑰
+TELEGRAM_BOT_TOKEN=Telegram 機器人金鑰（向 @BotFather 申請）
+TELEGRAM_CHAT_ID=聊天室編號（不知道的話，先執行 python notify.py 會幫你查）
+```
+在 GitHub 上執行時，這 3 個要設定在 repo 的 Settings → Secrets and variables → Actions。
+
+### 在自己電腦上執行
+| 指令 | 做什麼 |
+|---|---|
+| `python fetch_prices.py` | 只抓價格，印在畫面上 |
+| `python save_prices.py` | 抓價格並存進資料庫 |
+| `python summarize.py` | 讀資料庫最新一批，請 AI 寫摘要 |
+| `python notify.py` | 讀資料庫最新一批，寫摘要並推播 |
+| `python run_daily.py` | 一條龍：抓價格 → 存資料庫 → 寫摘要 → 推播 |
+
+### 在 GitHub 上手動執行
+到 repo 的 Actions → 每日幣價摘要推播 → Run workflow。
 
 ## 未來功能
 - [ ] 恐慌與貪婪指數
