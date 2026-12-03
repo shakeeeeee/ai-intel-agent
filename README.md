@@ -7,7 +7,7 @@
 - [x] 1. 抓取幣價（`fetch_prices.py`，資料來源：CoinGecko；含 24 小時、7 天、30 天漲跌、離歷史高點多遠、BTC 市佔率）
 - [x] 2. 存進資料庫（`save_prices.py`，SQLite 檔案 `prices.db`）
 - [x] 3. AI 分析趨勢（`summarize.py`，模型：OpenAI `gpt-6.2-sol`；只做數據分析，不給投資建議）
-- [x] 4. 推播到 Telegram（`notify.py`）
+- [x] 4. 推播到 Telegram（`notify.py`；排版在 `report.py`：結論、價格表、重點、觀察、頭條連結、資料時間）
 - [x] 每天自動執行（`run_daily.py` + GitHub Actions）
 
 ## 追蹤幣種
@@ -50,9 +50,9 @@ SOSO_API_KEY=SoSoValue 的免費金鑰（到 sosovalue.com/developer/dashboard �
 | `python fetch_macro.py` | 只抓聯準會政策利率和美債殖利率，印在畫面上 |
 | `python fetch_etf_flows.py` | 只抓美國 BTC、ETH 現貨 ETF 的資金流入流出，印在畫面上 |
 | `python fetch_news.py` | 只抓過去 24 小時的新聞標題和各幣被提到幾則，印在畫面上 |
-| `python summarize.py` | 讀資料庫最新一批，請 AI 寫摘要 |
-| `python notify.py` | 讀資料庫最新一批，寫摘要並推播 |
-| `python run_daily.py` | 一條龍：抓價格 → 存資料庫 → 抓恐慌指數、穩定幣、資金費率和未平倉量、總經、ETF 資金流、新聞 → AI 分析 → 推播 |
+| `python summarize.py` | 讀資料庫最新一批，請 AI 寫判斷和重點 |
+| `python notify.py` | 讀資料庫最新一批，寫判斷並推播（只有價格；完整版用 `run_daily.py`） |
+| `python run_daily.py` | 一條龍：抓價格 → 存資料庫 → 抓恐慌指數、穩定幣、資金費率和未平倉量、總經、ETF 資金流、新聞 → AI 判斷 → 排版 → 推播 |
 
 ### 在 GitHub 上手動執行
 到 repo 的 Actions → 每日幣價摘要推播 → Run workflow。

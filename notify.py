@@ -1,5 +1,5 @@
 """
-把 AI 寫的幣價摘要推播到 Telegram（功能 4）
+把幣價快報推播到 Telegram（功能 4）
 
 執行方式：
     1. 先執行 python save_prices.py，把最新價格存進資料庫
@@ -15,7 +15,9 @@ import os
 import requests
 from dotenv import load_dotenv
 
-# 沿用功能 3 寫好的：讀最新價格、請 AI 寫摘要
+# 沿用功能 3 寫好的：讀最新價格、請 AI 寫判斷；以及排版
+from fetch_news import safe_print
+from report import build_report, plain_text
 from summarize import PROJECT_DIR, SummaryError, load_latest_prices, summarize
 
 # ============================================================
@@ -109,20 +111,23 @@ def find_chat_ids(token):
 # 5. 組訊息、傳訊息
 # ============================================================
 
-def build_message(fetched_at, summary):
-    """把摘要排成要傳到手機的訊息。"""
-    return (
-        f"【幣價重點摘要】{fetched_at}\n"
-        f"\n"
-        f"{summary}\n"
-        f"\n"
-        f"由 AI 整理，僅為數據分析，不構成投資建議。"
-    )
-
-
-def send_message(token, chat_id, text):
-    """透過機器人，把一段文字傳到指定的聊天室。"""
-    call_telegram(token, "sendMessage", {"chat_id": chat_id, "text": text})
+def send_message(token, chat_id, text, html_format=False):
+    """
+    透過機器人，把一段文字傳到指定的聊天室。
+    html_format=True 時用 Telegram 的 HTML 格式（粗體、等寬價格表、可以點的連結）。
+    萬一 Telegram 說格式看不懂，就改成純文字再送一次，至少訊息會送到。
+    """
+    payload = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
+    if not html_format:
+        call_telegram(token, "sendMessage", payload)
+        return
+    try:
+        call_telegram(token, "sendMessage", {**payload, "parse_mode": "HTML"})
+    except NotifyError as e:
+        if "parse" not in str(e).lower():
+            raise
+        print("【注意】Telegram 看不懂訊息格式，改用純文字再送一次。")
+        call_telegram(token, "sendMessage", {**payload, "text": plain_text(text)})
 
 
 # ============================================================
@@ -156,28 +161,28 @@ def main():
             print(f"  TELEGRAM_CHAT_ID={found_id}    （{name}）")
         return
 
-    # 第三步：讀最新價格、請 AI 寫摘要
+    # 第三步：讀最新價格、請 AI 寫判斷（這裡只有資料庫裡的價格；完整版請用 run_daily.py）
     try:
         fetched_at, prices = load_latest_prices()
-        summary = summarize(fetched_at, prices)
+        result = summarize(fetched_at, prices)
     except SummaryError as e:
         print(f"產生摘要失敗：{e}")
         print("這次沒有推播。")
         return
 
-    # 第四步：推播到 Telegram
-    message = build_message(fetched_at, summary)
+    # 第四步：排版、推播到 Telegram
+    message = build_report(fetched_at, prices, result)
     try:
-        send_message(token, chat_id, message)
+        send_message(token, chat_id, message, html_format=True)
     except NotifyError as e:
         print(f"推播失敗：{e}")
         print("以下是這次的摘要，沒有傳出去：")
-        print(message)
+        safe_print(plain_text(message))
         return
 
     print("已推播到 Telegram，內容如下：")
     print()
-    print(message)
+    safe_print(plain_text(message))
 
 
 if __name__ == "__main__":
