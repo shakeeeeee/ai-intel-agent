@@ -1,12 +1,12 @@
 """
-每天要跑的「一條龍」：抓價格 → 存資料庫 → 抓恐慌指數、穩定幣、資金費率和未平倉量、總經、ETF 資金流 → AI 寫摘要 → 推播到 Telegram
+每天要跑的「一條龍」：抓價格 → 存資料庫 → 抓恐慌指數、穩定幣、資金費率和未平倉量、總經、ETF 資金流、新聞 → AI 寫摘要 → 推播到 Telegram
 
 執行方式：python run_daily.py
 GitHub Actions 每天早上 9 點（台灣時間）會自動執行這個檔案。
 
 價格、存檔、摘要、推播任何一步失敗就停下來、不推播，並回報「失敗」給 GitHub，
 GitHub 會在執行紀錄顯示紅色叉叉，並寄 email 通知你。
-只有 BTC 市佔率、恐慌指數、穩定幣、資金費率和未平倉量、總經、ETF 資金流例外：抓不到時照樣推播，摘要少寫那一部分。
+只有 BTC 市佔率、恐慌指數、穩定幣、資金費率和未平倉量、總經、ETF 資金流、新聞例外：抓不到時照樣推播，摘要少寫那一部分。
 """
 
 import os
@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 from fetch_derivatives import DerivativesError, fetch_derivatives, format_derivatives
 from fetch_macro import MacroError, fetch_macro, format_macro
 from fetch_etf_flows import EtfFlowError, fetch_etf_flows, format_etf_flows
+from fetch_news import NewsError, fetch_news, format_news, summary_line
 from fetch_fear_greed import SOURCE_NOTE, FearGreedError, fetch_fear_greed, format_fear_greed
 from fetch_stablecoins import StablecoinError, fetch_stablecoins, format_stablecoins
 from fetch_prices import (
@@ -88,7 +89,7 @@ def main():
     print(f"已存入 {saved} 筆，資料庫目前共有 {total} 筆。")
 
     # 第 3 步：抓恐慌與貪婪指數和穩定幣總供給。抓不到不算失敗，摘要少寫那一段就好
-    print("【3/5】抓取恐慌與貪婪指數、穩定幣總供給、資金費率和未平倉量、總經、ETF 資金流…")
+    print("【3/5】抓取恐慌與貪婪指數、穩定幣總供給、資金費率和未平倉量、總經、ETF 資金流、新聞…")
     fear_greed_text = None
     try:
         fear_greed_text = format_fear_greed(fetch_fear_greed())
@@ -127,13 +128,23 @@ def main():
     except EtfFlowError as e:
         print(f"【注意】ETF 資金流暫時抓不到（{e}），這次摘要不寫 ETF。")
 
+    # 新聞標題：某一家抓不到就用其他家；全部抓不到照樣推播，摘要少寫【新聞】
+    # 只印一行統計，不印整串標題（標題是別人寫的，可能有終端機印不出來的字）
+    news_text = None
+    try:
+        news = fetch_news()
+        news_text = format_news(news)
+        print(summary_line(news))
+    except NewsError as e:
+        print(f"【注意】新聞標題暫時抓不到（{e}），這次摘要不寫新聞。")
+
     # 第 4 步：AI 寫摘要（讀的就是剛剛存進去的這一批）
     print("【4/5】請 AI 寫摘要…")
     try:
         fetched_at, latest = load_latest_prices()
         summary = summarize(
             fetched_at, latest, fear_greed_text, market_extras_text, stablecoin_text,
-            derivatives_text, macro_text, etf_text,
+            derivatives_text, macro_text, etf_text, news_text,
         )
     except SummaryError as e:
         fail("產生摘要", e)
