@@ -2,7 +2,7 @@
 把推播訊息排版好（給 Telegram 用）
 
 固定格式的部分（標題列、價格表、頭條連結、資料時間）都由這裡的程式排，不交給 AI：
-格式每天一樣，數字也不會被 AI 抄錯。AI 只提供判斷、重點、觀察重點和挑哪幾則頭條。
+格式每天一樣，數字也不會被 AI 抄錯。AI 只提供短期和長期判斷、重點、觀察重點和挑哪幾則頭條。
 
 訊息用 Telegram 的 HTML 格式：價格表放在 <pre> 裡（等寬字，才會對齊），頭條做成可以點的連結。
 所有文字放進去之前都會先「跳脫」（把 < > & 換成安全的寫法），避免標題裡的符號弄壞格式。
@@ -72,6 +72,24 @@ def _price_table(prices):
     return "<pre>" + html.escape("\n".join(rows)) + "</pre>"
 
 
+def _long_table(history):
+    """
+    長期數字表：每個幣一行，90 天、180 天、一年漲跌，以及現價比 200 日均價高或低幾 %。
+    history 是 fetch_history() 的結果，抓不到的幣不會出現。
+    """
+    rows = [f"{'':<4}{'90d':>8}{'180d':>8}{'1y':>8}{'200MA':>8}"]
+    for symbol, item in history.items():
+        changes = item["changes"]
+        rows.append(
+            f"{symbol:<4}"
+            f"{_change_text(changes.get(90)):>8}"
+            f"{_change_text(changes.get(180)):>8}"
+            f"{_change_text(changes.get(365)):>8}"
+            f"{_change_text(item.get('vs_ma')):>8}"
+        )
+    return "<pre>" + html.escape("\n".join(rows)) + "</pre>"
+
+
 def _headline_lines(result, news):
     """
     AI 挑的頭條（編號 + 中文翻譯）→ 用編號找回原本的來源和連結，做成可以點的連結。
@@ -93,19 +111,27 @@ def _headline_lines(result, news):
     return lines
 
 
-def build_report(fetched_at, prices, result, news=None, data_times=None, source_notes=None):
+def build_report(fetched_at, prices, result, news=None, data_times=None, source_notes=None, history=None):
     """
     組出整則推播訊息（Telegram HTML 格式）。
     fetched_at：價格的時間；prices：fetch_prices() 的清單（沒有 7d、30d 的欄位就顯示「—」）
     result：summarize() 回傳的判斷和重點；news：fetch_news() 的結果（沒抓到就是 None）
     data_times：各項資料的日期，例如 {"ETF": "12/02", "殖利率": "12/01"}
     source_notes：資料來源規定要標的文字，例如恐慌指數的來源
+    history：fetch_history() 的一年價格長期數字（沒抓到就是 None，就不顯示長期表）
     """
+    trends = [result["trend"]]
+    if result.get("long_trend"):
+        trends.append(result["long_trend"])
     parts = [
-        f"<b>【幣價快報】{html.escape(_short_time(fetched_at))}｜{html.escape(result['trend'])}</b>",
+        f"<b>【幣價快報】{html.escape(_short_time(fetched_at))}｜{html.escape('｜'.join(trends))}</b>",
         "",
         "📉 現價（美元）與漲跌幅",
         _price_table(prices),
+    ]
+    if history:
+        parts += ["📈 長期漲跌幅（200MA＝現價比 200 日均價）", _long_table(history)]
+    parts += [
         "",
         "🔑 重點",
     ]

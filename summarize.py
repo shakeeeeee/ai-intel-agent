@@ -7,7 +7,7 @@
 需要套件：pip install openai python-dotenv
 需要金鑰：在這個資料夾的 .env 檔案寫一行 OPENAI_API_KEY=你的金鑰
 
-AI 只負責四樣東西：整體判斷、重點、觀察重點、挑頭條。
+AI 只負責這幾樣：短期判斷、長期判斷（有一年價格資料時）、重點、觀察重點、挑頭條。
 價格表、資料時間、頭條連結這些固定格式，由 report.py 用程式排版，不交給 AI，
 這樣格式每天一樣，數字也不會被抄錯。
 """
@@ -42,8 +42,9 @@ MODEL = "gpt-6.2-sol"
 # 避免摘要寫到一半被切斷
 MAX_OUTPUT_TOKENS = 4000
 
-# 整體判斷只能是這三種之一（之後要跟昨天比，所以固定說法）
-TRENDS = ["短期偏多", "短期偏空", "盤整"]
+# 短期、長期判斷都只能是三種之一（之後要跟昨天比，所以固定說法）
+TRENDS = ["短期偏多", "短期偏空", "短期盤整"]
+LONG_TRENDS = ["長期偏多", "長期偏空", "長期盤整"]
 
 # 各部分最多幾點（AI 給太多就只取前面幾點）
 MAX_POINTS = 6
@@ -52,11 +53,12 @@ MAX_HEADLINES = 3
 
 # 給 AI 的工作說明：要它做什麼、不要做什麼
 SYSTEM_PROMPT = """你是加密貨幣市場的數據分析助手。使用者每天早上在手機上讀推播，通常只看前幾行，所以要短、要有判斷。
-價格表、資料時間、頭條連結由程式排版，你只負責四樣東西，用指定的 JSON 格式回傳：
-1. trend：整體短期判斷，只能是「短期偏多」「短期偏空」「盤整」其中之一
+價格表、長期數字表、資料時間、頭條連結由程式排版，你只負責以下幾樣，用指定的 JSON 格式回傳：
+1. trend：短期判斷（幾天到一個月），只能是「短期偏多」「短期偏空」「短期盤整」其中之一
 2. points：重點，最多 6 點，最重要、最不尋常的放前面。每點一句，繁體中文，盡量 45 字以內，開頭不要加符號
 3. watch：觀察重點 1 到 2 點，用條件句（「若…，代表…」），門檻要寫具體數字；門檻是 0 時直接寫「轉正」「轉負」，不要寫「大於 0 億美元」「高於 0.0%」
 4. headlines：從新聞標題挑 2 到 3 則最重要的，回傳編號 id 和忠於原標題的中文翻譯 zh；沒有提供新聞就回傳空清單
+5. long_trend：長期判斷（半年到一年），只能是「長期偏多」「長期偏空」「長期盤整」其中之一。只有資料裡有「長期數字」時，回傳格式才會有這一項
 
 寫重點的原則：
 - 結論優先：先寫最重要的變化，不需要每一類資料都寫到
@@ -70,12 +72,14 @@ SYSTEM_PROMPT = """你是加密貨幣市場的數據分析助手。使用者每�
 - 恐慌與貪婪指數：可以跟 7 天、30 天、半年前比，以及連續幾天
 - 穩定幣總供給：增加可能代表有資金流入加密市場，減少可能代表流出。只能寫「可能」
 - 美國現貨 ETF 資金流：淨流入代表美國傳統市場的投資人透過 ETF 買進較多。它是前一個美國交易日的數字，只代表美國現貨 ETF；SUI 和 BNB 沒有 ETF 資料，不要提
-- 資金費率（OKX）：正數代表做多的人付錢給做空的人；負數相反；接近 0 代表大致平衡。可以跟 7 天、30 天平均比，不要自己訂「多少算過熱」的門檻
+- 資金費率（OKX）：正數代表做多的人付錢給做空的人；負數相反；接近 0 代表大致平衡。可以跟 7 天、30 天平均比，不要自己訂「多少算過熱」的門檻。資料只有最近一次和平均，沒有上一期，所以不要寫「由正轉負」「轉為負數」這類跟上一期比的說法；直接寫最近一次是正或負，再跟平均比
 - 未平倉量（OKX）：用美元算，幣價下跌時也會跟著變少，所以要跟同期間價格漲跌一起看。資金費率和未平倉量只代表 OKX 一家，要說是 OKX 的數據
 - BTC 市佔率：只有今天的數字，不能說它升或降；沒有搭配其他數字能說明什麼時就不要寫
 - 政策利率和 2 年期美債殖利率：2 年期明顯高於政策利率，通常被解讀為市場預期利率會維持高檔或再升，可以點出這個差距；這是市場定價，不是你的預測
 - 美債殖利率上升，通常對加密貨幣這類高風險資產較不利；10 年減 2 年利差是負數（倒掛）常被當成景氣轉弱的警訊。只能說「通常」
 - 新聞標題：可以用一點歸納整體語氣和主要主題；各幣被提到幾則的統計不用寫進重點
+- 長期數字：長期判斷主要看現價在 200 日均價上方或下方、200 日均價本身往上或往下，以及 180 天、365 天漲跌；當天的新聞、資金費率、恐慌指數不能讓長期判斷翻轉
+- 有長期數字時，重點裡至少要有一點講長期；短期和長期方向不同時要點出來，例如「短期反彈，但仍在 200 日均價下方 23.5%」
 
 不能做的：
 - 不給任何買賣或投資建議：不要寫買、賣、加碼、減碼、停損、進場、出場，也不要用「建議」「應該」「可以考慮」這類字眼
@@ -114,6 +118,21 @@ RESPONSE_FORMAT = {
         },
     },
 }
+
+
+def response_format(with_long_term=False):
+    """有一年價格資料時，回傳格式多一項 long_trend（長期判斷）；沒有就用原本的格式。"""
+    if not with_long_term:
+        return RESPONSE_FORMAT
+    schema = RESPONSE_FORMAT["schema"]
+    return {
+        **RESPONSE_FORMAT,
+        "schema": {
+            **schema,
+            "required": schema["required"] + ["long_trend"],
+            "properties": {**schema["properties"], "long_trend": {"type": "string", "enum": LONG_TRENDS}},
+        },
+    }
 
 
 # ============================================================
@@ -218,11 +237,13 @@ def _clean_lines(values, limit):
     return cleaned[:limit]
 
 
-def parse_result(text, headline_count=0):
+def parse_result(text, headline_count=0, with_long_term=False):
     """
     把 AI 回傳的 JSON 文字讀成 Python 資料，並檢查內容合不合理。
     headline_count 是這次給 AI 的新聞標題數量，用來檢查 AI 挑的編號存不存在。
-    回傳 {"trend": "短期偏空", "points": [...], "watch": [...], "headlines": [{"id": 3, "zh": "..."}]}
+    with_long_term 是這次有沒有給 AI 一年價格資料（有才需要長期判斷）。
+    回傳 {"trend": "短期偏空", "long_trend": "長期偏空" 或 None, "points": [...], "watch": [...],
+          "headlines": [{"id": 3, "zh": "..."}]}
     """
     try:
         data = json.loads(text)
@@ -233,7 +254,12 @@ def parse_result(text, headline_count=0):
 
     trend = data.get("trend")
     if trend not in TRENDS:
-        raise SummaryError(f"AI 的整體判斷不是預期的說法（{trend}），請稍後再試。")
+        raise SummaryError(f"AI 的短期判斷不是預期的說法（{trend}），請稍後再試。")
+
+    # 長期判斷：說法不對就當作沒有（推播少顯示長期就好，不必整個失敗）
+    long_trend = data.get("long_trend") if with_long_term else None
+    if long_trend not in LONG_TRENDS:
+        long_trend = None
 
     points = _clean_lines(data.get("points"), MAX_POINTS)
     if not points:
@@ -255,16 +281,18 @@ def parse_result(text, headline_count=0):
 
     return {
         "trend": trend,
+        "long_trend": long_trend,
         "points": points,
         "watch": _clean_lines(data.get("watch"), MAX_WATCH),
         "headlines": headlines[:MAX_HEADLINES],
     }
 
 
-def summarize(fetched_at, prices, sections=None, headline_count=0):
+def summarize(fetched_at, prices, sections=None, headline_count=0, with_long_term=False):
     """
-    把價格和其他資料交給 GPT，拿回「整體判斷、重點、觀察重點、頭條編號」。
+    把價格和其他資料交給 GPT，拿回「短期判斷、長期判斷、重點、觀察重點、頭條編號」。
     headline_count 是新聞標題的數量（沒有新聞就是 0）。
+    with_long_term：sections 裡有沒有一年價格的長期數字（有才請 AI 給長期判斷）。
     """
     # 從 .env 讀出金鑰（金鑰只放在 .env，不寫在程式裡）
     load_dotenv(PROJECT_DIR / ".env")
@@ -282,7 +310,7 @@ def summarize(fetched_at, prices, sections=None, headline_count=0):
             instructions=SYSTEM_PROMPT,
             input=build_prompt(fetched_at, prices, sections),
             max_output_tokens=MAX_OUTPUT_TOKENS,
-            text={"format": RESPONSE_FORMAT},
+            text={"format": response_format(with_long_term)},
         )
     except openai.AuthenticationError:
         raise SummaryError("API 金鑰不正確（狀態碼 401），請檢查 .env 裡的金鑰有沒有貼錯。")
@@ -310,7 +338,7 @@ def summarize(fetched_at, prices, sections=None, headline_count=0):
     text = response.output_text.strip()
     if not text:
         raise SummaryError("AI 沒有產生摘要（回傳內容是空的），請稍後再試。")
-    return parse_result(text, headline_count)
+    return parse_result(text, headline_count, with_long_term)
 
 
 # ============================================================

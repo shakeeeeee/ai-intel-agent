@@ -1,14 +1,14 @@
 """
 每天要跑的「一條龍」：抓價格 → 存資料庫 → 抓其他資料 → AI 寫判斷 → 排版、推播到 Telegram
 
-其他資料：恐慌指數、穩定幣、資金費率和未平倉量、總經、ETF 資金流、新聞
+其他資料：一年價格（長期數字）、恐慌指數、穩定幣、資金費率和未平倉量、總經、ETF 資金流、新聞
 
 執行方式：python run_daily.py
 GitHub Actions 每天早上 9 點（台灣時間）會自動執行這個檔案。
 
 價格、存檔、摘要、推播任何一步失敗就停下來、不推播，並回報「失敗」給 GitHub，
 GitHub 會在執行紀錄顯示紅色叉叉，並寄 email 通知你。
-只有 BTC 市佔率、恐慌指數、穩定幣、資金費率和未平倉量、總經、ETF 資金流、新聞例外：
+只有 BTC 市佔率、一年價格、恐慌指數、穩定幣、資金費率和未平倉量、總經、ETF 資金流、新聞例外：
 抓不到時照樣推播，摘要少寫那一部分。
 """
 
@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 # 沿用前面寫好的功能，不重寫一次
 from fetch_derivatives import DerivativesError, fetch_derivatives, format_derivatives
 from fetch_etf_flows import EtfFlowError, fetch_etf_flows, format_etf_flows
+from fetch_history import HistoryError, fetch_history, format_history
 from fetch_fear_greed import SOURCE_NOTE, FearGreedError, fetch_fear_greed, format_fear_greed
 from fetch_macro import MacroError, fetch_macro, format_macro
 from fetch_news import NewsError, fetch_news, format_news, safe_print, summary_line
@@ -98,7 +99,8 @@ def main():
     print(f"已存入 {saved} 筆，資料庫目前共有 {total} 筆。")
 
     # 第 3 步：抓其他資料。每一項抓不到都不算失敗，摘要少寫那一部分就好
-    print("【3/5】抓取恐慌與貪婪指數、穩定幣總供給、資金費率和未平倉量、總經、ETF 資金流、新聞…")
+    print("【3/5】抓取一年價格、恐慌與貪婪指數、穩定幣總供給、資金費率和未平倉量、總經、ETF 資金流、新聞…")
+    history = try_fetch("一年價格", fetch_history, HistoryError, "這次不寫長期判斷。")
     fear_greed = try_fetch("恐慌指數", fetch_fear_greed, FearGreedError, "這次摘要不寫情緒。")
     stablecoins = try_fetch("穩定幣總供給", fetch_stablecoins, StablecoinError, "這次摘要不寫穩定幣。")
     derivatives = try_fetch("資金費率和未平倉量", fetch_derivatives, DerivativesError,
@@ -109,6 +111,8 @@ def main():
 
     # 把抓到的資料整理成文字，交給 AI（沒抓到的就跳過）；新聞放最後
     sections = [format_market_extras(prices, btc_dominance)]
+    if history:
+        sections.append(format_history(history))
     if fear_greed:
         sections.append(format_fear_greed(fear_greed))
     if stablecoins:
@@ -149,6 +153,7 @@ def main():
         result = summarize(
             fetched_at, latest, sections,
             headline_count=len(news["headlines"]) if news else 0,
+            with_long_term=bool(history),
         )
     except SummaryError as e:
         fail("產生摘要", e)
@@ -157,7 +162,7 @@ def main():
     print("【5/5】排版、推播到 Telegram…")
     # alternative.me 規定顯示指數時要標註來源
     source_notes = [SOURCE_NOTE] if fear_greed else []
-    message = build_report(fetched_at, prices, result, news, data_times, source_notes)
+    message = build_report(fetched_at, prices, result, news, data_times, source_notes, history)
     try:
         send_message(token, chat_id, message, html_format=True)
     except NotifyError as e:
