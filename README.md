@@ -17,7 +17,7 @@
 - SUI
 
 ## 推播時間
-每天早上 9 點（台灣時間），由 GitHub Actions 自動執行。
+每天早上 8:23（台灣時間），由 GitHub Actions 自動執行。GitHub 的排程不保證準時，可能晚一些，偶爾會整次跳過。
 - 設定檔：`.github/workflows/daily.yml`
 - GitHub 的排程可能延遲幾分鐘
 - 雲端每次都是全新的電腦，所以雲端上不會保留每天的價格紀錄
