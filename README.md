@@ -17,9 +17,9 @@
 - SUI
 
 ## 推播時間
-每天早上 8:23（台灣時間），由 GitHub Actions 自動執行。GitHub 的排程不保證準時，可能晚一些，偶爾會整次跳過。
+每天早上 8:23（台灣時間），由免費定時服務 cron-job.org 去啟動 GitHub Actions 執行（GitHub 自己的排程在這個專案一直沒有啟動，所以不用）。
 - 設定檔：`.github/workflows/daily.yml`
-- GitHub 的排程可能延遲幾分鐘
+- cron-job.org 觸發後，GitHub 通常一兩分鐘內開始執行，整個流程約 2～3 分鐘
 - 雲端每次都是全新的電腦，所以雲端上不會保留每天的價格紀錄
 
 ## 怎麼執行

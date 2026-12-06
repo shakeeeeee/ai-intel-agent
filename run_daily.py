@@ -4,7 +4,7 @@
 其他資料：一年價格（長期數字）、恐慌指數、穩定幣、資金費率和未平倉量、總經、ETF 資金流、新聞
 
 執行方式：python run_daily.py
-GitHub Actions 每天早上 8:23（台灣時間）會自動執行這個檔案（GitHub 排程可能晚一些）。
+每天早上 8:23（台灣時間），cron-job.org 會啟動 GitHub Actions 執行這個檔案。
 
 價格、存檔、摘要、推播任何一步失敗就停下來、不推播，並回報「失敗」給 GitHub，
 GitHub 會在執行紀錄顯示紅色叉叉，並寄 email 通知你。
